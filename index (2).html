@@ -1,0 +1,1296 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>어디뒀지? - 가족 실시간 공유 집안 정리</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Noto Sans KR -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans KR"', 'sans-serif'],
+                    },
+                    colors: {
+                        warm: {
+                            bg: '#FAF8F5',
+                            card: '#FFFFFF',
+                            primary: '#D97706',
+                            primaryLight: '#FEF3C7',
+                            text: '#292524',
+                            sub: '#78716C',
+                            border: '#E7E5E4'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .sheet-enter {
+            transform: translateY(100%);
+            transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+        }
+        .sheet-enter-active { transform: translateY(0); }
+        * { -webkit-tap-highlight-color: transparent; }
+        body {
+            background-color: #FAF8F5;
+            color: #292524;
+            padding-bottom: 96px;
+        }
+        @keyframes pulse-soft {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+        .sync-pulse { animation: pulse-soft 1.4s infinite; }
+    </style>
+</head>
+<body class="font-sans antialiased selection:bg-amber-200">
+
+    <!-- 앱 컨테이너 -->
+    <div class="max-w-md mx-auto min-h-screen bg-warm-bg relative shadow-sm">
+        
+        <!-- 상단 헤더 & 검색 영역 (Sticky) -->
+        <header class="sticky top-0 z-30 bg-warm-bg/95 backdrop-blur-md px-4 pt-4 pb-3 border-b border-stone-200/70">
+            <div class="flex items-center justify-between mb-2.5">
+                <div class="min-w-0">
+                    <h1 class="text-xl font-bold tracking-tight text-stone-800 flex items-center gap-2">
+                        <span class="bg-amber-100 text-amber-700 w-8 h-8 rounded-xl flex items-center justify-center text-base shadow-sm shrink-0">
+                            <i class="fa-solid fa-house-chimney-user"></i>
+                        </span>
+                        <span class="truncate">어디뒀지?</span>
+                        <!-- 실시간 동기화 상태 점 -->
+                        <span id="sync-dot" title="실시간 동기화 중" class="w-2 h-2 rounded-full bg-stone-300 shrink-0 transition-colors"></span>
+                    </h1>
+                    <p id="stats-summary" class="text-[11px] text-stone-500 mt-0.5 font-medium">
+                        연결 중...
+                    </p>
+                </div>
+
+                <!-- 현재 가족 코드 배지 (누르면 가족 공간 관리/공유 모달 오픈) -->
+                <button 
+                    onclick="openFamilyModal()" 
+                    class="flex items-center gap-1.5 bg-white border border-amber-200 text-amber-800 px-3 py-1.5 rounded-full text-xs font-bold shadow-sm hover:bg-amber-50 active:scale-95 transition shrink-0"
+                >
+                    <i class="fa-solid fa-users text-amber-600 text-[11px]"></i>
+                    <span id="header-family-code">미연결</span>
+                    <i class="fa-solid fa-chevron-down text-[9px] text-amber-400"></i>
+                </button>
+            </div>
+
+            <!-- 검색바 -->
+            <div class="relative">
+                <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 text-sm"></i>
+                <input 
+                    type="text" 
+                    id="search-input" 
+                    placeholder="물건, 위치, 준 사람/구매처, 메모 검색..." 
+                    class="w-full bg-white border border-stone-200 rounded-2xl py-2.5 pl-10 pr-9 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 shadow-sm transition"
+                >
+                <button id="clear-search" onclick="clearSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 p-1">
+                    <i class="fa-solid fa-circle-xmark"></i>
+                </button>
+            </div>
+
+            <!-- 상태 필터 탭 -->
+            <div class="flex gap-1.5 mt-3 bg-stone-200/60 p-1 rounded-xl" id="status-tabs">
+                <button data-status="all" class="status-tab flex-1 py-1.5 text-xs font-semibold rounded-lg bg-white text-stone-800 shadow-sm transition">전체</button>
+                <button data-status="keeping" class="status-tab flex-1 py-1.5 text-xs font-medium rounded-lg text-stone-600 hover:text-stone-800 transition">보관중</button>
+                <button data-status="discarded" class="status-tab flex-1 py-1.5 text-xs font-medium rounded-lg text-stone-600 hover:text-stone-800 transition">버림</button>
+                <button data-status="shared" class="status-tab flex-1 py-1.5 text-xs font-medium rounded-lg text-stone-600 hover:text-stone-800 transition">나눔</button>
+            </div>
+
+            <!-- 공간(위치) 빠른 필터 태그 -->
+            <div class="flex gap-2 mt-2.5 overflow-x-auto no-scrollbar pb-0.5" id="space-filters"></div>
+        </header>
+
+        <!-- 물건 목록 영역 -->
+        <main class="px-4 py-4">
+            <div id="items-list" class="space-y-3"></div>
+
+            <!-- 가족 공간이 완전히 비어 있을 때 (예시 데이터 채우기 버튼 제공) -->
+            <div id="empty-family-state" class="hidden text-center py-14 px-6">
+                <div class="w-16 h-16 bg-amber-100/80 rounded-2xl flex items-center justify-center mx-auto mb-3 text-amber-600 text-2xl">
+                    <i class="fa-solid fa-box-open"></i>
+                </div>
+                <p class="text-stone-800 font-bold text-base">아직 기록된 물건이 없어요</p>
+                <p class="text-stone-500 text-xs mt-1.5 leading-relaxed">
+                    아래 <b>+ 버튼</b>으로 첫 물건을 기록하거나,<br>
+                    미리 체험해볼 수 있도록 예시 데이터를 채워보세요!
+                </p>
+                <div class="mt-5 flex flex-col gap-2 max-w-[220px] mx-auto">
+                    <button onclick="openModal()" class="w-full text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 px-4 py-3 rounded-xl shadow-sm active:scale-95 transition">
+                        <i class="fa-solid fa-plus mr-1.5"></i>첫 물건 기록하기
+                    </button>
+                    <button onclick="seedSampleData()" class="w-full text-xs font-semibold text-amber-800 bg-amber-100 hover:bg-amber-200/80 px-4 py-2.5 rounded-xl active:scale-95 transition">
+                        <i class="fa-solid fa-wand-magic-sparkles mr-1.5"></i>예시 데이터 채우기
+                    </button>
+                </div>
+            </div>
+
+            <!-- 검색/필터 결과 없음 상태 -->
+            <div id="empty-filter-state" class="hidden text-center py-16 px-6">
+                <div class="w-14 h-14 bg-stone-200/70 rounded-full flex items-center justify-center mx-auto mb-3 text-stone-400 text-xl">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                </div>
+                <p class="text-stone-700 font-semibold text-sm">조건에 맞는 물건이 없어요</p>
+                <p class="text-stone-400 text-xs mt-1">검색어를 바꾸거나 필터를 초기화해 보세요.</p>
+                <button onclick="resetFilters()" class="mt-4 text-xs font-semibold text-amber-700 bg-amber-100 px-4 py-2 rounded-full">
+                    필터 초기화
+                </button>
+            </div>
+        </main>
+
+        <!-- 하단 플로팅 '+' 추가 버튼 -->
+        <button 
+            onclick="openModal()" 
+            aria-label="새 물건 기록"
+            class="fixed bottom-6 right-5 md:right-[calc(50%-14rem+20px)] z-40 w-14 h-14 bg-amber-600 hover:bg-amber-700 text-white rounded-2xl shadow-lg shadow-amber-600/30 flex items-center justify-center text-2xl active:scale-90 transition"
+        >
+            <i class="fa-solid fa-plus"></i>
+        </button>
+
+    </div>
+
+    <!-- ======================================== -->
+    <!-- 1. 온보딩 모달 (처음 접속 시 가족 코드 입력/생성) -->
+    <!-- ======================================== -->
+    <div id="onboarding-modal" class="fixed inset-0 z-50 hidden bg-warm-bg/98 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-sm bg-white rounded-3xl p-6 shadow-xl border border-stone-200/80">
+            <div class="text-center mb-5">
+                <div class="w-14 h-14 bg-amber-100 text-amber-600 rounded-2xl flex items-center justify-center text-2xl mx-auto mb-3 shadow-sm">
+                    <i class="fa-solid fa-house-chimney-user"></i>
+                </div>
+                <h2 class="text-xl font-bold text-stone-800">우리 가족 공간 시작하기</h2>
+                <p class="text-xs text-stone-500 mt-1.5 leading-relaxed">
+                    같은 <b>가족 코드</b>를 입력하면 모든 가족이<br>
+                    실시간으로 물건 위치를 공유할 수 있어요!
+                </p>
+            </div>
+
+            <form id="onboarding-form" class="space-y-3.5">
+                <div>
+                    <label for="onboard-code" class="block text-xs font-semibold text-stone-600 mb-1.5">
+                        가족 코드 (방 코드) <span class="text-amber-600">*</span>
+                    </label>
+                    <div class="flex gap-2">
+                        <input 
+                            type="text" 
+                            id="onboard-code" 
+                            required
+                            maxlength="20"
+                            placeholder="예: 우리집-1234" 
+                            class="flex-1 bg-stone-50 border border-stone-200 rounded-xl px-3.5 py-2.5 text-sm font-bold text-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-400/60"
+                        >
+                        <button 
+                            type="button" 
+                            onclick="fillRandomCode('onboard-code')"
+                            class="px-3 py-2.5 bg-amber-50 text-amber-700 border border-amber-200 rounded-xl text-xs font-bold hover:bg-amber-100 shrink-0 active:scale-95 transition"
+                        >
+                            랜덤 생성
+                        </button>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="onboard-nickname" class="block text-xs font-semibold text-stone-600 mb-1.5">
+                        내 닉네임 (선택)
+                    </label>
+                    <input 
+                        type="text" 
+                        id="onboard-nickname" 
+                        maxlength="12"
+                        placeholder="예: 엄마, 아빠, 민수" 
+                        class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400/60"
+                    >
+                </div>
+
+                <button 
+                    type="submit" 
+                    class="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold py-3 rounded-xl shadow-md shadow-amber-600/20 text-sm active:scale-95 transition mt-2"
+                >
+                    가족 공간 입장하기
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ======================================== -->
+    <!-- 2. 가족 코드 관리 & 카톡 초대 공유 모달 -->
+    <!-- ======================================== -->
+    <div id="family-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+        <div class="absolute inset-0 bg-stone-900/40 backdrop-blur-[2px]" onclick="closeFamilyModal()"></div>
+        <div class="relative w-full max-w-sm bg-white rounded-3xl p-5 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between border-b border-stone-100 pb-3">
+                <h2 class="text-base font-bold text-stone-800 flex items-center gap-2">
+                    <i class="fa-solid fa-users text-amber-600"></i>
+                    가족 공간 관리 및 공유
+                </h2>
+                <button onclick="closeFamilyModal()" class="w-8 h-8 rounded-full bg-stone-100 text-stone-500 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- 현재 코드 & 카톡 공유 -->
+            <div class="bg-amber-50 border border-amber-200/70 rounded-2xl p-4 text-center">
+                <p class="text-[11px] font-semibold text-amber-700 mb-1">현재 연결된 가족 코드</p>
+                <p id="modal-current-code" class="text-xl font-extrabold text-amber-900 tracking-wide">-</p>
+                <div class="grid grid-cols-2 gap-2 mt-3">
+                    <button onclick="copyInviteLink()" class="bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold py-2.5 px-3 rounded-xl active:scale-95 transition">
+                        <i class="fa-solid fa-comment mr-1"></i>초대 문구 복사
+                    </button>
+                    <button onclick="copyCodeOnly()" class="bg-white border border-amber-300 text-amber-800 text-xs font-bold py-2.5 px-3 rounded-xl hover:bg-amber-100 active:scale-95 transition">
+                        <i class="fa-solid fa-copy mr-1"></i>코드만 복사
+                    </button>
+                </div>
+            </div>
+
+            <!-- 닉네임 / 가족 코드 변경 -->
+            <form id="switch-family-form" class="space-y-3 pt-1">
+                <div>
+                    <label for="switch-nickname" class="block text-xs font-semibold text-stone-600 mb-1">내 닉네임</label>
+                    <input 
+                        type="text" 
+                        id="switch-nickname" 
+                        maxlength="12"
+                        placeholder="예: 엄마, 아빠, 민수" 
+                        class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400/50"
+                    >
+                </div>
+                <div>
+                    <label for="switch-code" class="block text-xs font-semibold text-stone-600 mb-1">다른 가족 코드로 변경</label>
+                    <div class="flex gap-2">
+                        <input 
+                            type="text" 
+                            id="switch-code" 
+                            required
+                            maxlength="20"
+                            placeholder="새 코드 입력" 
+                            class="flex-1 bg-stone-50 border border-stone-200 rounded-xl px-3.5 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-amber-400/50"
+                        >
+                        <button type="button" onclick="fillRandomCode('switch-code')" class="px-2.5 py-2 bg-stone-100 text-stone-600 rounded-xl text-xs font-semibold hover:bg-stone-200 shrink-0">
+                            랜덤
+                        </button>
+                    </div>
+                </div>
+                <button type="submit" class="w-full bg-stone-800 hover:bg-stone-900 text-white text-xs font-bold py-3 rounded-xl active:scale-95 transition">
+                    저장 및 이동하기
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ======================================== -->
+    <!-- 3. 물건 추가/수정 바텀 시트 모달 -->
+    <!-- ======================================== -->
+    <div id="item-modal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-stone-900/40 backdrop-blur-[2px]" onclick="closeModal()"></div>
+        
+        <div id="modal-sheet" class="sheet-enter absolute bottom-0 left-0 right-0 max-w-md mx-auto bg-white rounded-t-3xl max-h-[92vh] flex flex-col shadow-2xl">
+            <div class="flex justify-center pt-3 pb-1" onclick="closeModal()">
+                <div class="w-12 h-1.5 bg-stone-300 rounded-full"></div>
+            </div>
+            
+            <div class="px-5 py-2 flex items-center justify-between border-b border-stone-100">
+                <h2 id="modal-title" class="text-lg font-bold text-stone-800">새 물건 기록하기</h2>
+                <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-stone-100 text-stone-500 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form id="item-form" class="px-5 py-4 overflow-y-auto space-y-4">
+                <input type="hidden" id="item-id">
+
+                <!-- 사진 첨부 -->
+                <div>
+                    <label class="block text-xs font-semibold text-stone-600 mb-1.5">사진 (선택 · 자동 용량 최적화)</label>
+                    <div class="flex items-center gap-3">
+                        <label for="item-photo" class="cursor-pointer w-20 h-20 rounded-2xl border-2 border-dashed border-stone-300 bg-stone-50 flex flex-col items-center justify-center text-stone-400 hover:border-amber-400 hover:text-amber-600 transition overflow-hidden relative shrink-0">
+                            <img id="photo-preview" class="hidden w-full h-full object-cover" alt="미리보기">
+                            <div id="photo-placeholder" class="text-center">
+                                <i class="fa-solid fa-camera text-lg"></i>
+                                <span class="block text-[10px] mt-1 font-medium">사진/촬영</span>
+                            </div>
+                        </label>
+                        <input type="file" id="item-photo" accept="image/*" class="hidden" onchange="handlePhotoChange(event)">
+                        <div class="text-xs text-stone-400 leading-relaxed flex-1">
+                            스마트폰 카메라로 바로 찍거나 갤러리에서 선택할 수 있어요. 가족 모두에게 실시간 공유됩니다.
+                            <button type="button" id="remove-photo-btn" onclick="removePhoto()" class="hidden block mt-1 text-rose-500 font-semibold">
+                                <i class="fa-solid fa-trash-can mr-1"></i>사진 삭제
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 물건 이름 -->
+                <div>
+                    <label for="item-name" class="block text-xs font-semibold text-stone-600 mb-1.5">
+                        물건 이름 <span class="text-amber-600">*</span>
+                    </label>
+                    <input 
+                        type="text" 
+                        id="item-name" 
+                        required 
+                        placeholder="예: 겨울 패딩, 무선 이어폰 충전기" 
+                        class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400"
+                    >
+                </div>
+
+                <!-- 상태 선택 -->
+                <div>
+                    <label class="block text-xs font-semibold text-stone-600 mb-1.5">현재 상태</label>
+                    <div class="grid grid-cols-3 gap-2">
+                        <label class="cursor-pointer">
+                            <input type="radio" name="status" value="keeping" checked class="peer sr-only">
+                            <div class="text-center py-2.5 rounded-xl border border-stone-200 text-xs font-semibold text-stone-600 peer-checked:bg-emerald-50 peer-checked:border-emerald-500 peer-checked:text-emerald-700 transition">
+                                <i class="fa-solid fa-box mr-1"></i> 보관중
+                            </div>
+                        </label>
+                        <label class="cursor-pointer">
+                            <input type="radio" name="status" value="discarded" class="peer sr-only">
+                            <div class="text-center py-2.5 rounded-xl border border-stone-200 text-xs font-semibold text-stone-600 peer-checked:bg-rose-50 peer-checked:border-rose-500 peer-checked:text-rose-700 transition">
+                                <i class="fa-solid fa-trash mr-1"></i> 버림
+                            </div>
+                        </label>
+                        <label class="cursor-pointer">
+                            <input type="radio" name="status" value="shared" class="peer sr-only">
+                            <div class="text-center py-2.5 rounded-xl border border-stone-200 text-xs font-semibold text-stone-600 peer-checked:bg-sky-50 peer-checked:border-sky-500 peer-checked:text-sky-700 transition">
+                                <i class="fa-solid fa-hand-holding-heart mr-1"></i> 나눔
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- 보관 위치 + 빠른 태그 -->
+                <div>
+                    <label for="item-location" class="block text-xs font-semibold text-stone-600 mb-1.5">보관 위치 (어디에 뒀나요?)</label>
+                    <input 
+                        type="text" 
+                        id="item-location" 
+                        placeholder="예: 안방 옷장 위 2번째 박스" 
+                        class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 mb-2"
+                    >
+                    <div class="flex flex-wrap gap-1.5" id="quick-locations"></div>
+                </div>
+
+                <!-- 출처 구분 + 누구한테 받았는지/어디서 샀는지 -->
+                <div>
+                    <label class="block text-xs font-semibold text-stone-600 mb-1.5">어디서 났나요? (출처)</label>
+                    <div class="flex gap-2">
+                        <select id="item-source-type" class="bg-stone-50 border border-stone-200 rounded-xl px-3 py-2.5 text-xs font-semibold text-stone-700 focus:outline-none focus:ring-2 focus:ring-amber-400/50">
+                            <option value="구매">직접 구매</option>
+                            <option value="선물">선물 받음</option>
+                            <option value="기타">기타</option>
+                        </select>
+                        <input 
+                            type="text" 
+                            id="item-source-detail" 
+                            placeholder="예: 김민수, 쿠팡, 이마트" 
+                            class="flex-1 bg-stone-50 border border-stone-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400"
+                        >
+                    </div>
+                </div>
+
+                <!-- 기록 날짜 & 등록자(닉네임) -->
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label for="item-date" class="block text-xs font-semibold text-stone-600 mb-1.5">기록 날짜</label>
+                        <input 
+                            type="date" 
+                            id="item-date" 
+                            class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2.5 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-amber-400/50"
+                        >
+                    </div>
+                    <div>
+                        <label for="item-author" class="block text-xs font-semibold text-stone-600 mb-1.5">등록자 (선택)</label>
+                        <input 
+                            type="text" 
+                            id="item-author" 
+                            maxlength="12"
+                            placeholder="예: 엄마" 
+                            class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2.5 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-amber-400/50"
+                        >
+                    </div>
+                </div>
+
+                <!-- 메모 -->
+                <div>
+                    <label for="item-memo" class="block text-xs font-semibold text-stone-600 mb-1.5">메모</label>
+                    <textarea 
+                        id="item-memo" 
+                        rows="2" 
+                        placeholder="예: 작아서 버림, 유통기한 2027년, 세탁 후 보관" 
+                        class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 resize-none"
+                    ></textarea>
+                </div>
+
+                <!-- 저장 / 삭제 버튼 -->
+                <div class="pt-2 pb-4 flex gap-2">
+                    <button 
+                        type="button" 
+                        id="delete-item-btn" 
+                        onclick="deleteCurrentItem()" 
+                        class="hidden px-4 py-3 rounded-xl bg-stone-100 text-rose-600 font-semibold text-sm active:scale-95 transition"
+                    >
+                        <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                    <button 
+                        type="submit" 
+                        id="save-submit-btn"
+                        class="flex-1 bg-amber-600 hover:bg-amber-700 text-white font-bold py-3 rounded-xl shadow-md shadow-amber-600/20 text-sm active:scale-95 transition"
+                    >
+                        저장하고 가족과 공유하기
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 삭제 확인 모달 (alert/confirm 대체) -->
+    <div id="confirm-modal" class="fixed inset-0 z-[70] hidden flex items-center justify-center p-4">
+        <div class="absolute inset-0 bg-stone-900/40 backdrop-blur-[1px]" onclick="closeConfirm()"></div>
+        <div class="relative w-full max-w-xs bg-white rounded-2xl p-5 shadow-2xl text-center">
+            <p class="text-sm font-bold text-stone-800 mb-1">정말 삭제할까요?</p>
+            <p class="text-xs text-stone-500 mb-4">삭제하면 모든 가족의 목록에서 사라집니다.</p>
+            <div class="grid grid-cols-2 gap-2">
+                <button onclick="closeConfirm()" class="py-2.5 rounded-xl bg-stone-100 text-stone-600 text-xs font-bold">취소</button>
+                <button id="confirm-delete-btn" class="py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold">삭제</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 토스트 알림 -->
+    <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-[80] bg-stone-800/95 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg pointer-events-none opacity-0 transition-opacity duration-300 whitespace-nowrap">
+        저장되었습니다
+    </div>
+
+    <!-- Firebase SDK (Module) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { 
+            getFirestore, doc, addDoc, updateDoc, deleteDoc, 
+            onSnapshot, collection, serverTimestamp 
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // 환경 변수 설정
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'where-is-it-app';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        // 로컬 기억 키 (가족 코드 & 닉네임)
+        const FAMILY_CODE_KEY = 'where_is_it_family_code';
+        const NICKNAME_KEY = 'where_is_it_nickname';
+        const SPACES = ['거실', '안방', '주방', '드레스룸', '베란다', '창고', '현관'];
+
+        // 상태 변수
+        let app, db, auth;
+        let currentUser = null;
+        let currentFamilyCode = '';
+        let myNickname = '';
+        let items = [];
+        let unsubscribeItems = null;
+
+        let currentStatusFilter = 'all';
+        let currentSpaceFilter = '전체';
+        let currentSearch = '';
+        let currentPhotoBase64 = null;
+        let pendingDeleteId = null;
+
+        // 예시 데이터 (가족 공간이 비어있을 때 사용자가 원하면 채울 수 있음)
+        const SAMPLE_DATA = [
+            {
+                name: '스탠리 텀블러 (크림색)',
+                status: 'keeping',
+                location: '주방 상부장 오른쪽 두 번째 칸',
+                sourceType: '선물',
+                sourceDetail: '김민수 (생일 선물)',
+                date: '2026-12-10',
+                memo: '박스는 버리고 본품만 보관중. 빨대 뚜껑 포함.',
+                author: '엄마',
+                photo: null
+            },
+            {
+                name: '다이슨 에어랩 여분 노즐',
+                status: 'keeping',
+                location: '안방 화장대 아래 첫 번째 서랍',
+                sourceType: '구매',
+                sourceDetail: '쿠팡',
+                date: '2026-11-28',
+                memo: '잘 안 쓰는 웨이브 배럴 2개 넣어둠.',
+                author: '언니',
+                photo: null
+            },
+            {
+                name: '겨울용 극세사 이불 세트',
+                status: 'keeping',
+                location: '베란다 압축팩 위 2번째 선반',
+                sourceType: '선물',
+                sourceDetail: '외할머니',
+                date: '2026-10-15',
+                memo: '세탁 후 압축팩에 밀봉 보관.',
+                author: '엄마',
+                photo: null
+            },
+            {
+                name: '구형 전기포트 (고장남)',
+                status: 'discarded',
+                location: '아파트 분리수거장 배출',
+                sourceType: '구매',
+                sourceDetail: '이마트 트레이더스',
+                date: '2026-12-01',
+                memo: '스위치 고장나서 소형가전 수거함에 버림.',
+                author: '아빠',
+                photo: null
+            },
+            {
+                name: '아기 젖병 소독기',
+                status: 'shared',
+                location: '사촌언니네 집으로 보냄',
+                sourceType: '선물',
+                sourceDetail: '회사 동료들',
+                date: '2026-09-20',
+                memo: '이제 안 써서 깨끗이 닦아 나눔 완료.',
+                author: '엄마',
+                photo: null
+            }
+        ];
+
+        // 전역 함수 노출 (인라인 onclick 용)
+        window.openModal = openModal;
+        window.closeModal = closeModal;
+        window.openFamilyModal = openFamilyModal;
+        window.closeFamilyModal = closeFamilyModal;
+        window.clearSearch = clearSearch;
+        window.resetFilters = resetFilters;
+        window.setSpaceFilter = setSpaceFilter;
+        window.appendLocation = appendLocation;
+        window.quickDiscard = quickDiscard;
+        window.quickRestore = quickRestore;
+        window.handlePhotoChange = handlePhotoChange;
+        window.removePhoto = removePhoto;
+        window.deleteCurrentItem = () => openConfirm(document.getElementById('item-id').value);
+        window.openConfirm = openConfirm;
+        window.closeConfirm = closeConfirm;
+        window.fillRandomCode = fillRandomCode;
+        window.copyInviteLink = copyInviteLink;
+        window.copyCodeOnly = copyCodeOnly;
+        window.seedSampleData = seedSampleData;
+
+        // 초기화
+        async function initApp() {
+            renderSpaceFilters();
+            renderQuickLocations();
+            bindEvents();
+
+            // 저장된 닉네임 로드
+            myNickname = localStorage.getItem(NICKNAME_KEY) || '';
+
+            // Firebase 초기화 & 인증 (RULE 3 준수: 쿼리 전 반드시 await)
+            try {
+                if (firebaseConfig) {
+                    app = initializeApp(firebaseConfig);
+                    db = getFirestore(app);
+                    auth = getAuth(app);
+                    setSyncStatus('syncing');
+                    if (initialAuthToken) {
+                        await signInWithCustomToken(auth, initialAuthToken);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                    currentUser = auth.currentUser;
+                } else {
+                    showToast('클라우드 설정을 찾을 수 없습니다');
+                }
+            } catch (err) {
+                console.error('Firebase 인증 실패:', err);
+                setSyncStatus('error');
+                showToast('서버 연결에 실패했습니다');
+            }
+
+            // URL 쿼리(?family=코드) 우선 확인 -> 그다음 localStorage 확인
+            const params = new URLSearchParams(window.location.search);
+            const urlFamily = params.get('family');
+            const savedFamily = localStorage.getItem(FAMILY_CODE_KEY);
+
+            if (urlFamily && urlFamily.trim()) {
+                enterFamilySpace(sanitizeCode(urlFamily), myNickname, false);
+            } else if (savedFamily && savedFamily.trim()) {
+                enterFamilySpace(sanitizeCode(savedFamily), myNickname, false);
+            } else {
+                // 처음 접속 -> 온보딩 모달 오픈
+                document.getElementById('onboarding-modal').classList.remove('hidden');
+                fillRandomCode('onboard-code');
+                setSyncStatus('idle');
+            }
+        }
+
+        // 가족 코드 정리 (Firestore 문서/경로에 안전하게 변환)
+        function sanitizeCode(code) {
+            return code.trim().replace(/\s+/g, '-').replace(/[\/\.#$\[\]]/g, '');
+        }
+
+        // 동기화 상태 표시 점 업데이트
+        function setSyncStatus(state) {
+            const dot = document.getElementById('sync-dot');
+            dot.classList.remove('bg-stone-300', 'bg-emerald-500', 'bg-amber-500', 'bg-rose-500', 'sync-pulse');
+            if (state === 'syncing') {
+                dot.classList.add('bg-amber-500', 'sync-pulse');
+                dot.title = '동기화 중...';
+            } else if (state === 'synced') {
+                dot.classList.add('bg-emerald-500');
+                dot.title = '실시간 연결됨';
+            } else if (state === 'error') {
+                dot.classList.add('bg-rose-500');
+                dot.title = '연결 오류';
+            } else {
+                dot.classList.add('bg-stone-300');
+                dot.title = '대기 중';
+            }
+        }
+
+        // 가족 공간 입장 및 실시간 구독 시작
+        function enterFamilySpace(code, nickname, showWelcomeToast = true) {
+            if (!code) return;
+            currentFamilyCode = code;
+            myNickname = (nickname || '').trim();
+
+            localStorage.setItem(FAMILY_CODE_KEY, currentFamilyCode);
+            localStorage.setItem(NICKNAME_KEY, myNickname);
+
+            // URL 업데이트 (새로고침/공유 시 편함)
+            try {
+                const newUrl = `${window.location.pathname}?family=${encodeURIComponent(currentFamilyCode)}`;
+                window.history.replaceState({}, '', newUrl);
+            } catch (e) {}
+
+            document.getElementById('header-family-code').textContent = currentFamilyCode;
+            document.getElementById('onboarding-modal').classList.add('hidden');
+            closeFamilyModal();
+
+            subscribeToItems();
+            if (showWelcomeToast) {
+                showToast(`'${currentFamilyCode}' 가족 공간에 입장했어요`);
+            }
+        }
+
+        // Firestore 실시간 구독 (RULE 1, 2, 3 준수)
+        function subscribeToItems() {
+            if (unsubscribeItems) {
+                unsubscribeItems();
+                unsubscribeItems = null;
+            }
+            if (!currentUser || !db || !currentFamilyCode) return;
+
+            setSyncStatus('syncing');
+            // 엄격한 경로 규칙 준수: /artifacts/{appId}/public/data/{collectionName}
+            const colName = `family_${currentFamilyCode}_items`;
+            const itemsRef = collection(db, 'artifacts', appId, 'public', 'data', colName);
+
+            unsubscribeItems = onSnapshot(
+                itemsRef,
+                (snapshot) => {
+                    const loaded = [];
+                    snapshot.forEach((docSnap) => {
+                        loaded.push({ id: docSnap.id, ...docSnap.data() });
+                    });
+                    // 클라이언트 메모리에서 최신순 정렬 (orderBy 복합쿼리 방지)
+                    loaded.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+                    items = loaded;
+                    setSyncStatus('synced');
+                    render();
+                },
+                (error) => {
+                    console.error('실시간 동기화 오류:', error);
+                    setSyncStatus('error');
+                    showToast('데이터를 불러오지 못했습니다');
+                }
+            );
+        }
+
+        // 현재 가족 컬렉션 참조 반환
+        function getItemsCollection() {
+            const colName = `family_${currentFamilyCode}_items`;
+            return collection(db, 'artifacts', appId, 'public', 'data', colName);
+        }
+
+        // 예시 데이터 채우기
+        async function seedSampleData() {
+            if (!currentUser || !db || !currentFamilyCode) return;
+            setSyncStatus('syncing');
+            try {
+                const colRef = getItemsCollection();
+                const now = Date.now();
+                for (let i = 0; i < SAMPLE_DATA.length; i++) {
+                    const sample = SAMPLE_DATA[i];
+                    await addDoc(colRef, {
+                        ...sample,
+                        createdAtMs: now - i * 1000,
+                        createdAt: serverTimestamp()
+                    });
+                }
+                showToast('예시 데이터 5개를 채웠어요!');
+            } catch (err) {
+                console.error(err);
+                showToast('예시 데이터 추가에 실패했습니다');
+                setSyncStatus('error');
+            }
+        }
+
+        // 랜덤 가족 코드 생성
+        function fillRandomCode(inputId) {
+            const words = ['우리집', '행복한집', '따뜻한집', '달콤한집', '정리왕'];
+            const word = words[Math.floor(Math.random() * words.length)];
+            const num = Math.floor(1000 + Math.random() * 9000);
+            document.getElementById(inputId).value = `${word}-${num}`;
+        }
+
+        // 가족 관리 모달 열기/닫기
+        function openFamilyModal() {
+            document.getElementById('modal-current-code').textContent = currentFamilyCode || '-';
+            document.getElementById('switch-code').value = currentFamilyCode || '';
+            document.getElementById('switch-nickname').value = myNickname || '';
+            document.getElementById('family-modal').classList.remove('hidden');
+        }
+        function closeFamilyModal() {
+            document.getElementById('family-modal').classList.add('hidden');
+        }
+
+        // 클립보드 복사 유틸 (iFrame 호환 execCommand)
+        function copyText(text, successMsg) {
+            try {
+                const textarea = document.createElement('textarea');
+                textarea.value = text;
+                textarea.style.position = 'fixed';
+                textarea.style.opacity = '0';
+                document.body.appendChild(textarea);
+                textarea.select();
+                document.execCommand('copy');
+                document.body.removeChild(textarea);
+                showToast(successMsg);
+            } catch (e) {
+                showToast('복사에 실패했습니다');
+            }
+        }
+
+        function copyInviteLink() {
+            const shareUrl = `${window.location.origin}${window.location.pathname}?family=${encodeURIComponent(currentFamilyCode)}`;
+            const msg = `[어디뒀지? 집안 정리 공유]\n우리 가족 물건 위치 기록장에 들어오세요!\n\n👉 가족 코드: ${currentFamilyCode}\n🔗 바로 열기: ${shareUrl}`;
+            copyText(msg, '카톡 공유용 초대 문구가 복사되었어요!');
+        }
+
+        function copyCodeOnly() {
+            copyText(currentFamilyCode, `가족 코드 '${currentFamilyCode}' 복사 완료!`);
+        }
+
+        // 이벤트 바인딩
+        function bindEvents() {
+            // 온보딩 폼 제출
+            document.getElementById('onboarding-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const code = sanitizeCode(document.getElementById('onboard-code').value);
+                const nick = document.getElementById('onboard-nickname').value.trim();
+                if (!code) return;
+                enterFamilySpace(code, nick, true);
+            });
+
+            // 가족 코드 변경/닉네임 저장 폼 제출
+            document.getElementById('switch-family-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const code = sanitizeCode(document.getElementById('switch-code').value);
+                const nick = document.getElementById('switch-nickname').value.trim();
+                if (!code) return;
+                enterFamilySpace(code, nick, true);
+            });
+
+            // 검색 입력
+            const searchInput = document.getElementById('search-input');
+            searchInput.addEventListener('input', (e) => {
+                currentSearch = e.target.value.trim().toLowerCase();
+                document.getElementById('clear-search').classList.toggle('hidden', !currentSearch);
+                render();
+            });
+
+            // 상태 필터 탭
+            document.querySelectorAll('.status-tab').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.status-tab').forEach(b => {
+                        b.classList.remove('bg-white', 'text-stone-800', 'shadow-sm', 'font-semibold');
+                        b.classList.add('text-stone-600', 'font-medium');
+                    });
+                    btn.classList.add('bg-white', 'text-stone-800', 'shadow-sm', 'font-semibold');
+                    btn.classList.remove('text-stone-600', 'font-medium');
+                    currentStatusFilter = btn.dataset.status;
+                    render();
+                });
+            });
+
+            // 물건 등록/수정 폼
+            document.getElementById('item-form').addEventListener('submit', handleFormSubmit);
+
+            // 삭제 확인 버튼
+            document.getElementById('confirm-delete-btn').addEventListener('click', executeDelete);
+        }
+
+        function clearSearch() {
+            document.getElementById('search-input').value = '';
+            currentSearch = '';
+            document.getElementById('clear-search').classList.add('hidden');
+            render();
+        }
+
+        function resetFilters() {
+            clearSearch();
+            currentStatusFilter = 'all';
+            currentSpaceFilter = '전체';
+            document.querySelectorAll('.status-tab').forEach(b => {
+                if (b.dataset.status === 'all') {
+                    b.classList.add('bg-white', 'text-stone-800', 'shadow-sm', 'font-semibold');
+                    b.classList.remove('text-stone-600', 'font-medium');
+                } else {
+                    b.classList.remove('bg-white', 'text-stone-800', 'shadow-sm', 'font-semibold');
+                    b.classList.add('text-stone-600', 'font-medium');
+                }
+            });
+            renderSpaceFilters();
+            render();
+        }
+
+        function renderSpaceFilters() {
+            const container = document.getElementById('space-filters');
+            const tags = ['전체', ...SPACES];
+            container.innerHTML = tags.map(space => {
+                const isActive = currentSpaceFilter === space;
+                return `
+                    <button 
+                        onclick="setSpaceFilter('${space}')"
+                        class="shrink-0 px-3 py-1.5 rounded-full text-xs font-medium transition ${
+                            isActive 
+                                ? 'bg-amber-600 text-white shadow-sm' 
+                                : 'bg-white text-stone-600 border border-stone-200 hover:bg-stone-50'
+                        }"
+                    >${space}</button>
+                `;
+            }).join('');
+        }
+
+        function setSpaceFilter(space) {
+            currentSpaceFilter = space;
+            renderSpaceFilters();
+            render();
+        }
+
+        function renderQuickLocations() {
+            const container = document.getElementById('quick-locations');
+            container.innerHTML = SPACES.map(space => `
+                <button 
+                    type="button" 
+                    onclick="appendLocation('${space}')"
+                    class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-amber-100 hover:text-amber-800 text-stone-600 text-[11px] font-medium transition"
+                >+ ${space}</button>
+            `).join('');
+        }
+
+        function appendLocation(space) {
+            const input = document.getElementById('item-location');
+            if (!input.value.trim()) {
+                input.value = space + ' ';
+            } else if (!input.value.includes(space)) {
+                input.value = space + ' ' + input.value;
+            }
+            input.focus();
+        }
+
+        function updateStats() {
+            const keeping = items.filter(i => i.status === 'keeping').length;
+            const discarded = items.filter(i => i.status === 'discarded').length;
+            const shared = items.filter(i => i.status === 'shared').length;
+            document.getElementById('stats-summary').textContent = 
+                `보관중 ${keeping}개 · 버림 ${discarded}개 · 나눔 ${shared}개`;
+        }
+
+        function getStatusMeta(status) {
+            switch (status) {
+                case 'keeping': return { label: '보관중', badgeClass: 'bg-emerald-100 text-emerald-700', icon: 'fa-box', iconBg: 'bg-amber-50 text-amber-600' };
+                case 'discarded': return { label: '버림', badgeClass: 'bg-rose-100 text-rose-700', icon: 'fa-trash', iconBg: 'bg-rose-50 text-rose-500' };
+                case 'shared': return { label: '나눔', badgeClass: 'bg-sky-100 text-sky-700', icon: 'fa-hand-holding-heart', iconBg: 'bg-sky-50 text-sky-500' };
+                default: return { label: '기타', badgeClass: 'bg-stone-100 text-stone-700', icon: 'fa-cube', iconBg: 'bg-stone-100 text-stone-500' };
+            }
+        }
+
+        function render() {
+            updateStats();
+            const listEl = document.getElementById('items-list');
+            const emptyFamilyEl = document.getElementById('empty-family-state');
+            const emptyFilterEl = document.getElementById('empty-filter-state');
+
+            // 아예 가족 공간에 데이터가 없는 경우
+            if (items.length === 0) {
+                listEl.innerHTML = '';
+                emptyFilterEl.classList.add('hidden');
+                emptyFamilyEl.classList.remove('hidden');
+                return;
+            }
+            emptyFamilyEl.classList.add('hidden');
+
+            const filtered = items.filter(item => {
+                if (currentStatusFilter !== 'all' && item.status !== currentStatusFilter) return false;
+                if (currentSpaceFilter !== '전체') {
+                    const loc = (item.location || '').toLowerCase();
+                    if (!loc.includes(currentSpaceFilter.toLowerCase())) return false;
+                }
+                if (currentSearch) {
+                    const text = [item.name, item.location, item.sourceType, item.sourceDetail, item.memo, item.author].join(' ').toLowerCase();
+                    if (!text.includes(currentSearch)) return false;
+                }
+                return true;
+            });
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = '';
+                emptyFilterEl.classList.remove('hidden');
+                return;
+            }
+
+            emptyFilterEl.classList.add('hidden');
+            listEl.innerHTML = filtered.map(item => {
+                const meta = getStatusMeta(item.status);
+                const sourceText = item.sourceDetail 
+                    ? `${item.sourceType} · ${escapeHtml(item.sourceDetail)}`
+                    : (item.sourceType || '출처 미지정');
+                
+                return `
+                    <article class="bg-white rounded-2xl p-3.5 border border-stone-200/80 shadow-sm hover:shadow-md transition">
+                        <div class="flex gap-3">
+                            <div onclick="openModal('${item.id}')" class="cursor-pointer w-16 h-16 rounded-xl overflow-hidden shrink-0 flex items-center justify-center ${meta.iconBg} border border-stone-100">
+                                ${item.photo 
+                                    ? `<img src="${item.photo}" alt="${escapeHtml(item.name)}" class="w-full h-full object-cover">`
+                                    : `<i class="fa-solid ${meta.icon} text-2xl"></i>`
+                                }
+                            </div>
+
+                            <div class="flex-1 min-w-0">
+                                <div class="flex items-start justify-between gap-2">
+                                    <h3 onclick="openModal('${item.id}')" class="cursor-pointer font-bold text-stone-800 text-[15px] leading-snug truncate ${item.status === 'discarded' ? 'line-through text-stone-400' : ''}">
+                                        ${escapeHtml(item.name)}
+                                    </h3>
+                                    <span class="shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-md ${meta.badgeClass}">
+                                        ${meta.label}
+                                    </span>
+                                </div>
+
+                                <p class="text-xs text-stone-700 font-medium mt-1.5 flex items-center gap-1.5">
+                                    <i class="fa-solid fa-location-dot text-amber-500 w-3 text-center"></i>
+                                    <span class="truncate">${escapeHtml(item.location || '위치 미지정')}</span>
+                                </p>
+
+                                <div class="flex items-center justify-between text-[11px] text-stone-400 mt-1">
+                                    <span class="truncate pr-2">
+                                        <i class="fa-solid fa-gift mr-1"></i>${sourceText}
+                                    </span>
+                                    <span class="shrink-0 flex items-center gap-1.5">
+                                        ${item.author ? `<span class="bg-stone-100 text-stone-500 px-1.5 py-0.2 rounded font-medium">${escapeHtml(item.author)}</span>` : ''}
+                                        <span>${item.date || ''}</span>
+                                    </span>
+                                </div>
+
+                                ${item.memo ? `
+                                    <p class="mt-2 text-[11px] text-stone-500 bg-stone-50 rounded-lg px-2.5 py-1.5 line-clamp-2">
+                                        ${escapeHtml(item.memo)}
+                                    </p>
+                                ` : ''}
+                            </div>
+                        </div>
+
+                        <div class="mt-3 pt-2.5 border-t border-stone-100 flex items-center justify-between">
+                            <button 
+                                onclick="openConfirm('${item.id}')" 
+                                class="text-[11px] font-medium text-stone-400 hover:text-rose-600 px-2 py-1 rounded-lg transition"
+                            >
+                                <i class="fa-regular fa-trash-can mr-1"></i>삭제
+                            </button>
+                            <div class="flex items-center gap-1.5">
+                                ${item.status !== 'discarded' ? `
+                                    <button 
+                                        onclick="quickDiscard('${item.id}')" 
+                                        class="text-[11px] font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 px-2.5 py-1.5 rounded-lg transition active:scale-95"
+                                    >
+                                        <i class="fa-solid fa-trash-can mr-1"></i>버림 처리
+                                    </button>
+                                ` : `
+                                    <button 
+                                        onclick="quickRestore('${item.id}')" 
+                                        class="text-[11px] font-semibold text-emerald-600 bg-emerald-50 hover:bg-emerald-100 px-2.5 py-1.5 rounded-lg transition active:scale-95"
+                                    >
+                                        <i class="fa-solid fa-rotate-left mr-1"></i>보관중 복구
+                                    </button>
+                                `}
+                                <button 
+                                    onclick="openModal('${item.id}')" 
+                                    class="text-[11px] font-semibold text-stone-600 bg-stone-100 hover:bg-stone-200 px-2.5 py-1.5 rounded-lg transition active:scale-95"
+                                >
+                                    <i class="fa-solid fa-pen mr-1"></i>수정
+                                </button>
+                            </div>
+                        </div>
+                    </article>
+                `;
+            }).join('');
+        }
+
+        // 원터치 버림 처리 (Firestore 업데이트)
+        async function quickDiscard(id) {
+            if (!currentUser || !db) return;
+            setSyncStatus('syncing');
+            try {
+                const ref = doc(db, 'artifacts', appId, 'public', 'data', `family_${currentFamilyCode}_items`, id);
+                await updateDoc(ref, { status: 'discarded', updatedAt: serverTimestamp() });
+                showToast('버림 처리 완료! 가족들에게도 반영됐어요');
+            } catch (err) {
+                console.error(err);
+                showToast('상태 변경 실패');
+                setSyncStatus('error');
+            }
+        }
+
+        // 원터치 보관중 복구
+        async function quickRestore(id) {
+            if (!currentUser || !db) return;
+            setSyncStatus('syncing');
+            try {
+                const ref = doc(db, 'artifacts', appId, 'public', 'data', `family_${currentFamilyCode}_items`, id);
+                await updateDoc(ref, { status: 'keeping', updatedAt: serverTimestamp() });
+                showToast('보관중으로 복구되었어요!');
+            } catch (err) {
+                console.error(err);
+                showToast('상태 변경 실패');
+                setSyncStatus('error');
+            }
+        }
+
+        // 모달 열기/닫기
+        function openModal(id = null) {
+            const modal = document.getElementById('item-modal');
+            const sheet = document.getElementById('modal-sheet');
+            const form = document.getElementById('item-form');
+            const deleteBtn = document.getElementById('delete-item-btn');
+            const titleEl = document.getElementById('modal-title');
+
+            form.reset();
+            removePhoto();
+
+            if (id) {
+                const item = items.find(i => i.id === id);
+                if (!item) return;
+                titleEl.textContent = '물건 정보 수정';
+                document.getElementById('item-id').value = item.id;
+                document.getElementById('item-name').value = item.name || '';
+                document.getElementById('item-location').value = item.location || '';
+                document.getElementById('item-source-type').value = item.sourceType || '구매';
+                document.getElementById('item-source-detail').value = item.sourceDetail || '';
+                document.getElementById('item-date').value = item.date || getTodayStr();
+                document.getElementById('item-author').value = item.author || myNickname;
+                document.getElementById('item-memo').value = item.memo || '';
+
+                const statusRadio = document.querySelector(`input[name="status"][value="${item.status}"]`);
+                if (statusRadio) statusRadio.checked = true;
+
+                if (item.photo) {
+                    currentPhotoBase64 = item.photo;
+                    showPhotoPreview(item.photo);
+                }
+                deleteBtn.classList.remove('hidden');
+            } else {
+                titleEl.textContent = '새 물건 기록하기';
+                document.getElementById('item-id').value = '';
+                document.getElementById('item-date').value = getTodayStr();
+                document.getElementById('item-author').value = myNickname;
+                deleteBtn.classList.add('hidden');
+            }
+
+            modal.classList.remove('hidden');
+            requestAnimationFrame(() => sheet.classList.add('sheet-enter-active'));
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeModal() {
+            const modal = document.getElementById('item-modal');
+            const sheet = document.getElementById('modal-sheet');
+            sheet.classList.remove('sheet-enter-active');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+                document.body.style.overflow = '';
+            }, 250);
+        }
+
+        // 사진 자동 리사이징 (Firestore 문서 1MB 제한 안전 준수)
+        function handlePhotoChange(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    const canvas = document.createElement('canvas');
+                    const maxSize = 480;
+                    let width = img.width;
+                    let height = img.height;
+                    if (width > height && width > maxSize) {
+                        height *= maxSize / width;
+                        width = maxSize;
+                    } else if (height > maxSize) {
+                        width *= maxSize / height;
+                        height = maxSize;
+                    }
+                    canvas.width = width;
+                    canvas.height = height;
+                    canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+                    currentPhotoBase64 = canvas.toDataURL('image/jpeg', 0.72);
+                    showPhotoPreview(currentPhotoBase64);
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function showPhotoPreview(src) {
+            document.getElementById('photo-preview').src = src;
+            document.getElementById('photo-preview').classList.remove('hidden');
+            document.getElementById('photo-placeholder').classList.add('hidden');
+            document.getElementById('remove-photo-btn').classList.remove('hidden');
+        }
+
+        function removePhoto() {
+            currentPhotoBase64 = null;
+            document.getElementById('item-photo').value = '';
+            document.getElementById('photo-preview').classList.add('hidden');
+            document.getElementById('photo-placeholder').classList.remove('hidden');
+            document.getElementById('remove-photo-btn').classList.add('hidden');
+        }
+
+        // 물건 저장 (추가/수정)
+        async function handleFormSubmit(e) {
+            e.preventDefault();
+            if (!currentUser || !db || !currentFamilyCode) {
+                showToast('먼저 가족 공간에 입장해 주세요');
+                return;
+            }
+
+            const id = document.getElementById('item-id').value;
+            const name = document.getElementById('item-name').value.trim();
+            if (!name) return;
+
+            const authorInput = document.getElementById('item-author').value.trim();
+            if (authorInput) {
+                myNickname = authorInput;
+                localStorage.setItem(NICKNAME_KEY, myNickname);
+            }
+
+            const payload = {
+                name,
+                status: document.querySelector('input[name="status"]:checked').value,
+                location: document.getElementById('item-location').value.trim(),
+                sourceType: document.getElementById('item-source-type').value,
+                sourceDetail: document.getElementById('item-source-detail').value.trim(),
+                date: document.getElementById('item-date').value || getTodayStr(),
+                author: authorInput,
+                memo: document.getElementById('item-memo').value.trim(),
+                photo: currentPhotoBase64 || null,
+                updatedAt: serverTimestamp()
+            };
+
+            const btn = document.getElementById('save-submit-btn');
+            btn.disabled = true;
+            btn.textContent = '저장 중...';
+            setSyncStatus('syncing');
+
+            try {
+                if (id) {
+                    const ref = doc(db, 'artifacts', appId, 'public', 'data', `family_${currentFamilyCode}_items`, id);
+                    await updateDoc(ref, payload);
+                    showToast('수정 완료! 가족들에게 실시간 반영됐어요');
+                } else {
+                    await addDoc(getItemsCollection(), {
+                        ...payload,
+                        createdAtMs: Date.now(),
+                        createdAt: serverTimestamp()
+                    });
+                    showToast('새 물건이 가족 공간에 기록되었어요');
+                }
+                closeModal();
+            } catch (err) {
+                console.error(err);
+                showToast('저장 실패 (네트워크 또는 사진 용량 확인)');
+                setSyncStatus('error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '저장하고 가족과 공유하기';
+            }
+        }
+
+        // 삭제 확인 모달
+        function openConfirm(id) {
+            if (!id) return;
+            pendingDeleteId = id;
+            document.getElementById('confirm-modal').classList.remove('hidden');
+        }
+        function closeConfirm() {
+            pendingDeleteId = null;
+            document.getElementById('confirm-modal').classList.add('hidden');
+        }
+
+        async function executeDelete() {
+            if (!pendingDeleteId || !currentUser || !db) return;
+            const idToDelete = pendingDeleteId;
+            closeConfirm();
+            closeModal();
+            setSyncStatus('syncing');
+            try {
+                const ref = doc(db, 'artifacts', appId, 'public', 'data', `family_${currentFamilyCode}_items`, idToDelete);
+                await deleteDoc(ref);
+                showToast('기록이 삭제되었습니다');
+            } catch (err) {
+                console.error(err);
+                showToast('삭제에 실패했습니다');
+                setSyncStatus('error');
+            }
+        }
+
+        // 유틸 함수
+        function getTodayStr() {
+            const d = new Date();
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.remove('opacity-0');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => toast.classList.add('opacity-0'), 2400);
+        }
+
+        // 앱 시작
+        initApp();
+    </script>
+</body>
+</html>
